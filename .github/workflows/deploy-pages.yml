@@ -29,6 +29,8 @@ jobs:
         uses: actions/checkout@v4
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - name: Include original Horus University logo
         run: mkdir -p site/assets && cp assets/horus_university_logo.png site/assets/horus_university_logo.png
       - name: Upload site files
