@@ -1,55 +1,159 @@
-"""Differential test: the Python engine and the static site's JavaScript engine must agree on
-random inputs (timeline, CT/TAT/WT/RT, averages).   Needs Node:  python tests/cross_check_js.py"""
-import json
+"""Integration check for the Flask API and the existing Python scheduling engine.
+
+The old filename is kept so existing project commands still work. No scheduling
+algorithm is implemented or compared in JavaScript.
+"""
+from __future__ import annotations
+
 import random
-import shutil
-import subprocess
 import sys
-from fractions import Fraction
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-from scheduler import ALGORITHMS, IDLE, Process, simulate  # noqa: E402
-
-RUNNER = r"""
-const { schedule, IDLE } = require(process.argv[1]);
-const cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));
-const out = cases.map(c => {
-  const ps = c.procs.map((p, order) => ({ pid: p[0], arrival: p[1], burst: p[2], priority: p[3], order }));
-  const r = schedule(ps, c.algo, c.q);
-  return { segs: r.segments.map(s => [s.pid === IDLE ? 'Idle' : s.pid, s.start, s.end]),
-           rows: r.rows.map(x => [x.ct, x.tat, x.wt, x.rt]), sumWt: r.sumWt, sumTat: r.sumTat };
-});
-process.stdout.write(JSON.stringify(out));
-"""
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scheduler import ALGORITHMS, Process, simulate
+from web_app import app
 
 
-def main() -> int:
-    if not shutil.which("node"):
-        print("node not found; skipping")
-        return 0
+def _assert_same_as_python(client, processes, algorithm, quantum):
+    response = client.post(
+        "/api/simulate",
+        json={
+            "processes": [
+                {
+                    "pid": process.pid,
+                    "arrival": process.at,
+                    "burst": process.bt,
+                    "priority": process.priority,
+                }
+                for process in processes
+            ],
+            "algorithm": algorithm,
+            "quantum": quantum,
+        },
+    )
+    assert response.status_code == 200, response.get_json()
+    actual = response.get_json()
+    expected = simulate(processes, algorithm, quantum)
+
+    assert actual["algorithm"] == expected.algo
+    assert actual["total_time"] == expected.total_time
+    assert [
+        (segment["pid"], segment["start"], segment["end"], segment["duration"])
+        for segment in actual["segments"]
+    ] == [
+        (segment.pid, segment.start, segment.end, segment.duration)
+        for segment in expected.segments
+    ]
+    assert [
+        (
+            row["pid"], row["at"], row["burst"], row["priority"],
+            row["ct"], row["tat"], row["wt"], row["response"],
+        )
+        for row in actual["rows"]
+    ] == [
+        (
+            row["Process"], row["AT"], row["BT"], row["Priority"],
+            row["CT"], row["TAT"], row["WT"], row["Response"],
+        )
+        for row in expected.rows
+    ]
+    metrics = actual["metrics"]
+    assert metrics["avg_wt"] == expected.avg_wt
+    assert metrics["avg_tat"] == expected.avg_tat
+    assert metrics["avg_response"] == expected.avg_response
+    assert metrics["busy_time"] == expected.busy_time
+    assert metrics["total_time"] == expected.total_time
+
+
+def main():
+    client = app.test_client()
+    base = [
+        Process("P1", 0, 5, 3),
+        Process("P2", 1, 2, 1),
+        Process("P3", 2, 1, 2),
+    ]
+
+    for algorithm in ALGORITHMS:
+        _assert_same_as_python(client, base, algorithm, 2)
+
+    b1_b2 = [
+        Process("B1", 0, 6),
+        Process("B2", 0, 3),
+    ]
+    _assert_same_as_python(client, b1_b2, "FCFS", 2)
+    b1_response = client.post(
+        "/api/simulate",
+        json={
+            "processes": [
+                {"pid":"B1","arrival":0,"burst":6},
+                {"pid":"B2","arrival":0,"burst":3},
+            ],
+            "algorithm":"FCFS",
+            "quantum":2,
+        },
+    )
+    b1_result = b1_response.get_json()
+    assert [(part["pid"], part["start"], part["end"]) for part in b1_result["segments"]] == [
+        ("B1", 0, 6), ("B2", 6, 9)
+    ]
+    assert b1_result["rows"][1]["ct"] == 9
+    assert b1_result["rows"][1]["tat"] == 9
+    assert b1_result["rows"][1]["wt"] == 6
+    assert b1_result["rows"][1]["response"] == 6
+    assert b1_result["metrics"]["avg_wt"] == 3
+    assert b1_result["metrics"]["avg_tat"] == 7.5
+
+    idle_response = client.post(
+        "/api/simulate",
+        json={
+            "processes":[{"pid":"Late","arrival":3,"burst":2}],
+            "algorithm":"FCFS",
+        },
+    )
+    idle_result = idle_response.get_json()
+    assert [(part["pid"], part["start"], part["end"]) for part in idle_result["segments"]] == [
+        ("Idle", 0, 3), ("Late", 3, 5)
+    ]
+
+    comparison = client.post(
+        "/api/compare",
+        json={
+            "processes":[
+                {"pid":"A","arrival":0,"burst":4},
+                {"pid":"B","arrival":1,"burst":2},
+            ],
+            "quantum":2,
+        },
+    )
+    compare_data = comparison.get_json()
+    assert comparison.status_code == 200, compare_data
+    assert [item["algorithm"] for item in compare_data["results"]] == [
+        "FCFS", "SJF", "SRTF", "RR"
+    ]
+    assert [item["algorithm"] for item in compare_data["skipped"]] == [
+        "PRIO_NP", "PRIO_P"
+    ]
+
     rng = random.Random(77)
-    cases = []
-    for _ in range(1500):
-        n = rng.randint(1, 6)
-        procs = [[f"P{i + 1}", rng.randint(0, 9), rng.randint(1, 7), rng.randint(0, 3)] for i in range(n)]
-        cases += [{"procs": procs, "algo": a, "q": rng.randint(1, 5)} for a in ALGORITHMS]
-    run = subprocess.run(["node", "-e", RUNNER, str(ROOT / "site" / "scheduler.js")],
-                         input=json.dumps(cases), capture_output=True, text=True)
-    if run.returncode:
-        print(run.stderr)
-        return 1
-    js = json.loads(run.stdout)
-    for case, got in zip(cases, js):
-        res = simulate([Process(*p) for p in case["procs"]], case["algo"], case["q"])
-        assert [(s.pid, s.start, s.end) for s in res.segments] == [tuple(s) for s in got["segs"]], case
-        assert [[r["CT"], r["TAT"], r["WT"], r["Response"]] for r in res.rows] == got["rows"], case
-        n = len(res.rows)
-        assert res.avg_wt_exact == Fraction(got["sumWt"], n) and res.avg_tat_exact == Fraction(got["sumTat"], n), case
-    print(f"python and javascript agree on {len(cases)} random schedules")
-    return 0
+    checks = 0
+    for _ in range(25):
+        processes = [
+            Process(
+                "R" + str(index + 1),
+                rng.randint(0, 8),
+                rng.randint(1, 7),
+                rng.randint(0, 3),
+                index,
+            )
+            for index in range(rng.randint(1, 5))
+        ]
+        for algorithm in ALGORITHMS:
+            _assert_same_as_python(client, processes, algorithm, rng.randint(1, 4))
+            checks += 1
+
+    print("Flask API matches Python for all 6 algorithms and " + str(checks) + " generated schedules.")
+    print("B1/B2 Gantt: B1 0-6, B2 6-9; metrics and idle segment verified.")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

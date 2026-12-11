@@ -1,24 +1,27 @@
-# Deploy online
+# Run and deploy
 
-The repository contains two ways to publish the project:
+## Run the Flask browser interface locally
 
-## GitHub Pages browser simulator
+From the project root:
 
-The standalone version in `site/` is published by `.github/workflows/deploy-pages.yml` whenever changes to `site/` or the workflow are pushed to `main`.
+```bash
+pip install -r requirements.txt
+python web_app.py
+```
 
-GitHub Pages URL:
+Open the address printed by Flask, normally `http://127.0.0.1:5000`. The same Flask process serves the files in `site/` and the `/api/simulate` and `/api/compare` endpoints. Both endpoints call the Python engine in `scheduler/`.
 
-https://hataahmed69-creator.github.io/horus-cpu-scheduling-simulator/
+## GitHub Pages limitation
 
-If the repository has not used Pages before, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. The workflow uploads the static site and deploys it.
+GitHub Pages serves static files and cannot run Flask or Python. The Flask-connected interface therefore needs to run on the local command above or on a Python-capable web host. A static Pages deployment by itself cannot execute the scheduling API.
 
-## Streamlit Community Cloud dashboard
+## Existing Streamlit dashboard
 
-The Python dashboard in `app.py` needs a Streamlit host; GitHub Pages only serves the static `site/` version.
+The Streamlit app in `app.py` remains available:
 
-1. Push the complete project folder to GitHub; keep `app.py` and `requirements.txt` at the repository root.
-2. Sign in to [Streamlit Community Cloud](https://share.streamlit.io/) with the GitHub account that can access the repository.
-3. Choose **Create app**, select this repository and the `main` branch, and set the app file to `app.py`.
-4. Deploy, then share the generated `*.streamlit.app` address.
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
 
-The app reads the original university logo from `assets/horus_university_logo.png`.
+For Streamlit Community Cloud, deploy the repository with `app.py` as the app entry point. The original university logo is at `assets/horus_university_logo.png`.

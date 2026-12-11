@@ -1,17 +1,17 @@
 # Process Scheduling Simulator — Horus University Egypt (OS Project 2)
 
-A local Streamlit + Plotly dashboard that simulates CPU scheduling, compares algorithms by Waiting Time (WT)
-and Turnaround Time (TAT), and shows how each algorithm executes with Gantt charts.
+A CPU scheduling simulator with a Flask browser interface and the existing Streamlit + Plotly dashboard.
+Both interfaces call the Python scheduling engine in `scheduler/` for timelines and metrics.
 
-**Public website:** [Open the GitHub Pages simulator](https://hataahmed69-creator.github.io/horus-cpu-scheduling-simulator/). Its standalone source files are in `site/` (`index.html`, `styles.css`, `app.js`, and the Horus logo). Open `site/` in VS Code and use the Live Server extension, or run `python -m http.server 8000 --directory site` and visit `http://localhost:8000`.
+**Run the browser interface:** install requirements, run `python web_app.py`, then open `http://127.0.0.1:5000`. Flask serves `site/` and its JSON API from the same origin. The static GitHub Pages host cannot run Python; deploy `web_app.py` to a Python-capable host to publish this backend-connected interface.
 
 ## Install and run
 ```bash
 pip install -r requirements.txt
-python scripts/fetch_logo.py        # saves the official HUE logo to assets/horus_university_logo.png
-streamlit run app.py
+python web_app.py
+# Open http://127.0.0.1:5000
 ```
-Check the scheduling engine (no UI needed): `python tests/test_scheduler.py`
+The existing Streamlit dashboard remains available with `streamlit run app.py`.
 
 **Logo.** The app shows the original university logo from `assets/horus_university_logo.png` and never redraws it.
 `scripts/fetch_logo.py` downloads the logo used in the header of https://horus.edu.eg/
@@ -21,12 +21,14 @@ you can also save the official file manually under that name (png, jpg, webp or 
 ## Project structure
 ```
 app.py                    page layout and flow
+web_app.py                Flask server and same-origin JSON API
 scheduler/models.py       data classes, algorithm names
 scheduler/algorithms.py   FCFS, SJF, SRTF, Priority (NP/P), Round Robin
 scheduler/metrics.py      CT, TAT, WT, response, utilization, throughput, comparison tables
 scheduler/validation.py   input validation, table/CSV conversion
 scheduler/presets.py      lecture presets + lecture reference values
 components/               header, styles, inputs, results, charts, guide
+site/                     browser UI; scheduler.js sends API requests to Flask
 scripts/fetch_logo.py     downloads the official logo
 tests/test_scheduler.py   lecture references, tie rules, idle, randomized invariants
 ```
@@ -54,7 +56,7 @@ Smaller Round Robin quanta cause more context switches, and real overhead can in
 - Context-switch cost = 0 by default so the lecture results match
 - Inputs: AT integer ≥ 0, BT positive integer, unique Process IDs, quantum ≥ 1
 
-## Using the dashboard
+## Using the Streamlit dashboard
 1. **Simulation tab:** pick a lecture example (or enter processes, or import a CSV with `Process ID, AT, BT, Priority`),
    choose an algorithm (and quantum for Round Robin), press **Run selected algorithm**.
 2. **Comparison tab:** press **Compare compatible algorithms**. Priority algorithms are skipped when priorities are missing.
@@ -85,9 +87,10 @@ Calculated from the lecture's per-process values (not printed as lecture results
 | CT, TAT, WT, Response; averages | `scheduler/metrics.py`, results table | Implemented; tested |
 | CPU utilization, throughput, idle handling | `scheduler/metrics.py`, Gantt "Idle" | Implemented; tested |
 | Execution examples (A–E) | Lecture examples selector, reference review | Implemented; lecture values verified by tests |
-| WT/TAT graphs and dashboard | Comparison tab, overview cards | Implemented, **not yet viewed in a browser** |
-| Add/edit/remove processes, validation, CSV | Simulation tab | Implemented, **not yet viewed in a browser** |
-| Real HUE logo | `scripts/fetch_logo.py`, `assets/` | Download script provided; file not bundled |
+| WT/TAT comparison | `/api/compare` and comparison view | API verified against the Python engine |
+| Add/edit/remove processes and validation | Flask simulation API and browser form | Implemented; invalid inputs are returned as JSON errors |
+| Gantt timeline | Python `Segment.start` / `Segment.end` | Absolute boundaries and idle pieces are returned and rendered |
+| Real HUE logo | `assets/horus_university_logo.png` | Bundled in the project |
 
 ## Scheduling rules and tie-breaking (reviewed)
 - **FCFS:** arrival time, then input order.
@@ -107,12 +110,12 @@ Calculated from the lecture's per-process values (not printed as lecture results
 ## Tests
 ```bash
 python tests/test_scheduler.py      # hand-calculated cases + lecture values + independent tick-by-tick oracle
-node tests/test_site_scheduler.js   # the same hand-calculated cases for the static site (site/scheduler.js)
-python tests/cross_check_js.py      # Python and JavaScript engines must agree on thousands of random schedules
+node tests/test_site_scheduler.js   # same-origin API client requests and error handling
+python tests/cross_check_js.py      # Flask API timelines and metrics match the Python engine, including B1/B2
 ```
 
 ## Verification status
-- Verified by running the tests above: the Python and JavaScript scheduling engines, validation, and the static site's
-  main flows in a real browser (Chromium).
-- Not verified in the review environment: the Streamlit UI (Streamlit could not be installed there). Run
-  `streamlit run app.py` and look through every tab before submitting.
+- The browser interface sends process data to Flask; Flask calls `scheduler.simulate` for both endpoints.
+- The Gantt chart and result table use the same server response. Each segment includes absolute `start` and `end` values.
+- Engine tests and Flask API checks passed. A visual browser preview was unavailable in this environment.
+- GitHub Pages is static hosting and cannot run this Python API. Use Flask locally or deploy it to a Python-capable host.

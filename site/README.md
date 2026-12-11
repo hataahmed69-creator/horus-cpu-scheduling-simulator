@@ -1,26 +1,24 @@
-# Horus CPU Scheduling Simulator — Website files
+# Horus CPU Scheduling Simulator — browser interface
 
-This is the standalone browser version of the Horus CPU Scheduling Simulator. It runs as a static site and does not need Python packages, a backend, or an API key.
+The browser page uses the Python scheduling engine through Flask. JavaScript handles form input, API requests, table output, and Gantt drawing; it does not implement scheduling algorithms.
 
-## Open it in VS Code
+## Start the app
 
-Open this `site` folder in VS Code and launch `index.html` with the Live Server extension. You can also run:
+From the project root, install the requirements and start Flask:
 
 ```bash
-python -m http.server 8000 --directory .
+pip install -r requirements.txt
+python web_app.py
 ```
 
-Then open `http://localhost:8000`. The original Horus University logo is in `assets/horus_university_logo.png`.
+Open the localhost address printed by Flask, normally `http://127.0.0.1:5000`. Flask serves this folder and its `/api/simulate` and `/api/compare` endpoints from one origin. Opening `index.html` through Live Server or GitHub Pages does not start Python, so those static hosts cannot run the scheduling API.
 
-## Files
+## Browser files
 
-- `index.html` — Arabic RTL page layout and sections
-- `styles.css` — responsive visual design
-- `scheduler.js` — scheduling algorithms, validation and metrics (pure logic, tested with Node)
-- `app.js` — page behaviour: inputs, Gantt chart, results tables, and comparison
-- `assets/horus_university_logo.png` — original university logo
-- `.nojekyll` — keeps GitHub Pages serving this static folder directly
+- `index.html` contains the Arabic RTL page and loads `scheduler.js` before `app.js`.
+- `scheduler.js` is a small same-origin `fetch` client for the Flask API.
+- `app.js` renders the results returned by Python. Gantt segment positions and widths use the absolute `start` and `end` fields returned by the scheduler.
+- `styles.css` contains the responsive site design.
+- `assets/horus_university_logo.png` is the original university logo.
 
-The simulator supports FCFS, non-preemptive SJF, preemptive SRTF, non-preemptive and preemptive Priority, and Round Robin. Waiting time is calculated as `WT = TAT − BT`; turnaround time is `TAT = CT − AT`.
-
-Priority is optional and is never invented: it is required only for the Priority algorithms, and the comparison page skips them when a process has no priority. Averages are shown rounded to two decimals together with the exact fraction when they are not whole numbers. Run the tests with `node tests/test_site_scheduler.js` from the project root.
+The Python engine supports FCFS, non-preemptive SJF/SJN, preemptive SRTF, both Priority modes, and Round Robin. It calculates CT, TAT, WT, RT, averages, and the timeline used by both the Gantt chart and process table. GitHub Pages is static hosting; use Flask on a Python-capable host for a public interface connected to this API.
