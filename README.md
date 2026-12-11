@@ -21,7 +21,6 @@ you can also save the official file manually under that name (png, jpg, webp or 
 ## Project structure
 ```
 app.py                    page layout and flow
-.streamlit/config.toml    Streamlit theme
 scheduler/models.py       data classes, algorithm names
 scheduler/algorithms.py   FCFS, SJF, SRTF, Priority (NP/P), Round Robin
 scheduler/metrics.py      CT, TAT, WT, response, utilization, throughput, comparison tables
@@ -30,9 +29,6 @@ scheduler/presets.py      lecture presets + lecture reference values
 components/               header, styles, inputs, results, charts, guide
 scripts/fetch_logo.py     downloads the official logo
 tests/test_scheduler.py   lecture references, tie rules, idle, randomized invariants
-site/                     standalone browser simulator for GitHub Pages
-.github/workflows/        automatic GitHub Pages deployment
-DEPLOYMENT.md             GitHub Pages and Streamlit deployment notes
 ```
 
 ## Algorithms
@@ -91,10 +87,32 @@ Calculated from the lecture's per-process values (not printed as lecture results
 | Execution examples (A–E) | Lecture examples selector, reference review | Implemented; lecture values verified by tests |
 | WT/TAT graphs and dashboard | Comparison tab, overview cards | Implemented, **not yet viewed in a browser** |
 | Add/edit/remove processes, validation, CSV | Simulation tab | Implemented, **not yet viewed in a browser** |
-| Real HUE logo | `assets/horus_university_logo.png` | Original PNG bundled in the project |
+| Real HUE logo | `scripts/fetch_logo.py`, `assets/` | Download script provided; file not bundled |
+
+## Scheduling rules and tie-breaking (reviewed)
+- **FCFS:** arrival time, then input order.
+- **SJF/SJN (non-preemptive):** shortest burst among arrived processes; ties by arrival time, then input order.
+- **SRTF (= preemptive SJF):** shortest remaining time; the running process is replaced only by a process with a
+  *strictly* smaller remaining time, so a tie keeps the current process. Equal candidates: arrival time, then input order.
+- **Priority:** smaller number = higher priority; same tie rules. Preemptive: only a *strictly* higher priority preempts.
+- **Round Robin:** FIFO queue, integer quantum >= 1; processes that arrive up to the end of a slice enter the queue
+  *before* the unfinished process is put back. Slice boundaries are kept in the Gantt chart.
+- **Metrics** come from the final timeline only: CT = end of the last piece, TAT = CT - AT, WT = TAT - BT,
+  Response = first start - AT. Averages are exact fractions (sum / n); the screen rounds to 2 decimals and also shows
+  the exact fraction (for example 17/3 = 5.67). A built-in check rejects any timeline with gaps, overlaps, early starts
+  or wrong burst totals.
+- **Rejected input:** burst <= 0 or non-integer, arrival < 0 or non-integer, duplicate/empty Process ID, the reserved ID
+  `Idle`, non-integer priority, Priority algorithm without priorities, quantum that is not a whole number >= 1.
+
+## Tests
+```bash
+python tests/test_scheduler.py      # hand-calculated cases + lecture values + independent tick-by-tick oracle
+node tests/test_site_scheduler.js   # the same hand-calculated cases for the static site (site/scheduler.js)
+python tests/cross_check_js.py      # Python and JavaScript engines must agree on thousands of random schedules
+```
 
 ## Verification status
-- Verified: the scheduling engine, using the unit tests above (lecture references, tie rules, idle, validation, CSV
-  parsing, and 300 randomized inputs per algorithm for timeline invariants).
-- Not verified in the build environment: the Streamlit/Plotly UI could not be launched there, so layout, charts and
-  the logo have not been visually checked. Run the app and look through every tab before submitting.
+- Verified by running the tests above: the Python and JavaScript scheduling engines, validation, and the static site's
+  main flows in a real browser (Chromium).
+- Not verified in the review environment: the Streamlit UI (Streamlit could not be installed there). Run
+  `streamlit run app.py` and look through every tab before submitting.

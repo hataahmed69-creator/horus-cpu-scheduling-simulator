@@ -62,15 +62,16 @@ def invalid_state(count: int) -> str:
 
 
 def stats_html(r: ScheduleResult, n_processes: int) -> str:
-    def big(lab_ar: str, abbr: str, value: float) -> str:
+    def big(lab_ar: str, abbr: str, value: float, exact) -> str:
+        frac = "" if exact.denominator == 1 else f' · <span class="ltr">= {exact.numerator}/{exact.denominator}</span>'
         return (f'<div class="nx-stat"><div class="lab">{lab_ar} · {ltr(abbr)}</div>'
-                f'<div class="num ltr">{value:.2f}</div><div class="unit">وحدة زمنية</div></div>')
+                f'<div class="num ltr">{value:.2f}</div><div class="unit">وحدة زمنية{frac}</div></div>')
     meta = [("استغلال المعالج", f"{r.utilization:.1f}%"), ("الإنتاجية", f"{r.throughput:.3f}"),
             ("متوسط الاستجابة", f"{r.avg_response:.2f}"), ("زمن التنفيذ الكلي", str(r.total_time)),
             ("تبديلات السياق", str(r.context_switches)), ("عدد العمليات", str(n_processes))]
     items = "".join(f'<li><span class="k">{k}</span><span class="v ltr">{esc(v)}</span></li>' for k, v in meta)
-    return (f'<div class="nx-stats">{big("متوسط زمن الانتظار", "Avg WT", r.avg_wt)}'
-            f'{big("متوسط زمن الدوران", "Avg TAT", r.avg_tat)}</div><ul class="nx-meta">{items}</ul>')
+    return (f'<div class="nx-stats">{big("متوسط زمن الانتظار", "Avg WT", r.avg_wt, r.avg_wt_exact)}'
+            f'{big("متوسط زمن الدوران", "Avg TAT", r.avg_tat, r.avg_tat_exact)}</div><ul class="nx-meta">{items}</ul>')
 
 
 def _ticks(res: ScheduleResult, width_px: float, shared: bool = False) -> str:

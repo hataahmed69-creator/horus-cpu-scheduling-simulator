@@ -54,10 +54,12 @@ def priority_non_preemptive(procs: List[Process]) -> List[Segment]:
 
 
 def _preemptive(procs: List[Process], metric: str) -> List[Segment]:
-    """Unit-step preemptive scheduler for SRTF ('remaining') and preemptive Priority ('priority').
+    """Event-driven preemptive scheduler for SRTF ('remaining') and preemptive Priority ('priority').
 
-    The running process is replaced ONLY when a waiting process is strictly better;
-    on a tie the current process keeps the CPU.
+    A running process can only lose the CPU when a new process arrives, so the CPU is re-evaluated
+    at every arrival and every completion. The running process is replaced ONLY when a waiting
+    process is strictly better (smaller remaining time / smaller priority number); on a tie the
+    current process keeps the CPU. Equal candidates are ordered by arrival time, then input order.
     """
     remaining = {p.pid: p.bt for p in procs}
     value = (lambda p: remaining[p.pid]) if metric == "remaining" else (lambda p: p.priority)
@@ -78,9 +80,13 @@ def _preemptive(procs: List[Process], metric: str) -> List[Segment]:
             running = best
         elif value(best) < value(running):              # strictly better -> preempt
             running = best
-        segments.append(Segment(running.pid, t, t + 1))
-        remaining[running.pid] -= 1
-        t += 1
+        later = [p.at for p in procs if p.at > t]       # the next moment something new can arrive
+        stop = t + remaining[running.pid]
+        if later:
+            stop = min(stop, min(later))
+        segments.append(Segment(running.pid, t, stop))
+        remaining[running.pid] -= stop - t
+        t = stop
         if remaining[running.pid] == 0:
             finished += 1
     return _merge(segments)
@@ -97,6 +103,8 @@ def priority_preemptive(procs: List[Process]) -> List[Segment]:
 def round_robin(procs: List[Process], quantum: int) -> List[Segment]:
     """Round Robin. Arrivals up to the end of a slice join the queue BEFORE the preempted process
     is put back at the tail. Slice boundaries are preserved (never merged)."""
+    if not isinstance(quantum, int) or isinstance(quantum, bool) or quantum < 1:
+        raise ValueError("Round Robin needs a time quantum that is a whole number of at least 1.")
     arrivals = sorted(procs, key=lambda p: (p.at, p.order))
     remaining = {p.pid: p.bt for p in procs}
     slices = {p.pid: 0 for p in procs}
@@ -140,7 +148,7 @@ def build_schedule(procs: List[Process], algo: str, quantum: Optional[int] = Non
         "SRTF": lambda: srtf(procs),
         "PRIO_NP": lambda: priority_non_preemptive(procs),
         "PRIO_P": lambda: priority_preemptive(procs),
-        "RR": lambda: round_robin(procs, int(quantum or 0)),
+        "RR": lambda: round_robin(procs, quantum),
     }
     if algo not in table:
         raise ValueError(f"Unknown algorithm: {algo}")

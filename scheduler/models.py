@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from fractions import Fraction
 from typing import Dict, List, Optional
 
 IDLE = "Idle"
@@ -59,6 +60,9 @@ class ScheduleResult:
     throughput: float            # processes per time unit
     context_switches: int        # changes between different processes (cost assumed 0)
     preemptions: int             # segments that ended before the process finished
+    avg_wt_exact: Fraction = Fraction(0)    # exact averages (sum / n) before any display rounding
+    avg_tat_exact: Fraction = Fraction(0)
+    avg_response_exact: Fraction = Fraction(0)
 
     @property
     def label(self) -> str:

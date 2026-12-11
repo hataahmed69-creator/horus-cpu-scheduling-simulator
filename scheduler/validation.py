@@ -6,7 +6,7 @@ from typing import List, Optional, Tuple
 
 import pandas as pd
 
-from .models import PRIORITY_ALGOS, Process
+from .models import IDLE, PRIORITY_ALGOS, Process
 
 COLUMNS = ["Process ID", "AT", "BT", "Priority"]
 _ALIASES = {
@@ -17,6 +17,17 @@ _ALIASES = {
 }
 
 
+def _is_int(value) -> bool:
+    """True only for real integers (bool, float, str and None are rejected)."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def validate_quantum(quantum) -> List[str]:
+    if not _is_int(quantum) or quantum < 1:
+        return ["Round Robin needs a time quantum that is a whole number of at least 1."]
+    return []
+
+
 def validate_processes(procs: List[Process], algo: Optional[str] = None,
                        quantum: Optional[int] = None) -> List[str]:
     """Return human-readable errors. Priority is only required for Priority algorithms."""
@@ -25,22 +36,30 @@ def validate_processes(procs: List[Process], algo: Optional[str] = None,
     errors: List[str] = []
     seen = set()
     for p in procs:
-        if not p.pid:
+        pid = p.pid.strip() if isinstance(p.pid, str) else ""
+        if not pid:
             errors.append("Every process needs a Process ID.")
+        elif pid.lower() == IDLE.lower():
+            errors.append(f"Process ID '{pid}' is reserved for CPU idle time; choose another ID.")
         elif p.pid in seen:
             errors.append(f"Duplicate Process ID: {p.pid}.")
         seen.add(p.pid)
-        if p.at < 0:
-            errors.append(f"{p.pid or '?'}: Arrival Time must be 0 or greater.")
-        if p.bt <= 0:
-            errors.append(f"{p.pid or '?'}: Burst Time must be a positive integer.")
+        label = pid or "?"
+        if not _is_int(p.at):
+            errors.append(f"{label}: Arrival Time must be a whole number.")
+        elif p.at < 0:
+            errors.append(f"{label}: Arrival Time must be 0 or greater.")
+        if not _is_int(p.bt) or p.bt <= 0:
+            errors.append(f"{label}: Burst Time must be a positive integer.")
+        if p.priority is not None and not _is_int(p.priority):
+            errors.append(f"{label}: Priority must be a whole number.")
     if algo in PRIORITY_ALGOS:
         missing = [p.pid for p in procs if p.priority is None]
         if missing:
-            errors.append("Priority scheduling needs a Priority for: " + ", ".join(missing) +
+            errors.append("Priority scheduling needs a Priority for: " + ", ".join(map(str, missing)) +
                           " (smaller number = higher priority).")
-    if algo == "RR" and (quantum is None or int(quantum) < 1):
-        errors.append("Round Robin needs a time quantum of at least 1.")
+    if algo == "RR":
+        errors.extend(validate_quantum(quantum))
     return errors
 
 

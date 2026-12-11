@@ -7,6 +7,9 @@ NOTE_AR = {"Completed": "اكتملت", "Preempted": "قوطعت", "Quantum expi
 _RULES = [
     (r"^Add at least one process\.$", "أضف عملية واحدة على الأقل."),
     (r"^Every process needs a Process ID\.$", "لكل عملية معرّف (Process ID)."),
+    (r"^Process ID '(.+)' is reserved.*$", r"المعرّف '\1' محجوز لفترات خمول المعالج، اختر اسمًا آخر."),
+    (r"^(.+): Arrival Time must be a whole number\.$", r"\1: زمن الوصول AT يجب أن يكون عددًا صحيحًا."),
+    (r"^(.+): Priority must be a whole number\.$", r"\1: الأولوية يجب أن تكون عددًا صحيحًا أو تُترك فارغة."),
     (r"^Duplicate Process ID: (.+)\.$", r"معرّف العملية مكرّر: \1"),
     (r"^(.+): Arrival Time must be 0 or greater\.$", r"\1: زمن الوصول AT يجب أن يكون 0 أو أكبر."),
     (r"^(.+): Burst Time must be a positive integer\.$", r"\1: زمن التنفيذ BT يجب أن يكون عددًا صحيحًا موجبًا."),
